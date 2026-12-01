@@ -1,22 +1,31 @@
 name: ci
+# The organization's GitHub Free Actions minutes are shared by all its private repos, and a macOS
+# minute counts as 10 (Windows as 2). Pushes to main and pull requests run Linux and one Windows
+# job; the full matrix, macOS included, runs on demand (Actions > ci > Run workflow) before a release.
 on:
   push:
+    branches: [main]
+    paths-ignore: ['**/*.md', 'docs/**']
   pull_request:
+    paths-ignore: ['**/*.md', 'docs/**']
+  workflow_dispatch:
+
+# A newer push to the same branch makes the running check stale
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     name: test (${{ matrix.os }}, py${{ matrix.python }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.13"]
         # 3.9 is the real floor: launchd (Xcode) and /usr/bin/python3 on macOS use it.
         # setup-python has no 3.9 for Ubuntu 26.04 (ubuntu-latest since 2026-10-19).
-        include:
-          - {os: ubuntu-24.04, python: "3.9"}
-          - {os: windows-latest, python: "3.9"}
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"os":"ubuntu-latest","python":"3.13"},{"os":"macos-latest","python":"3.13"},{"os":"windows-latest","python":"3.13"},{"os":"ubuntu-24.04","python":"3.9"},{"os":"windows-latest","python":"3.9"}]' || '[{"os":"ubuntu-latest","python":"3.13"},{"os":"windows-latest","python":"3.13"},{"os":"ubuntu-24.04","python":"3.9"}]') }}
     env:
       # Windows would otherwise use the ANSI code page for pipes and files: the CLI prints
       # `●` and the vaults are UTF-8.
